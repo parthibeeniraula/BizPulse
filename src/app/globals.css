@@ -1,8 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #e8edf5;
+  --foreground: #172033;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0b1220;
+  --foreground: #fff;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 @theme inline {
@@ -12,15 +22,94 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+html[data-theme="dark"] body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+[data-theme="dark"] [class~="bg-[#EDF1F5]"] {
+  background-color: #0b1220;
+}
+
+[data-theme="dark"] [class~="bg-[#F7F9FC]"],
+[data-theme="dark"] [class*="bg-[#F7F9FC]/"],
+[data-theme="dark"] [class~="bg-white"] {
+  background-color: #111827;
+}
+
+[data-theme="dark"] [class~="hover:bg-white"]:hover {
+  background-color: #0f172a;
+}
+
+[data-theme="dark"] [class~="bg-[#DCE3EB]"],
+[data-theme="dark"] [class~="hover:bg-[#DCE3EB]"]:hover {
+  background-color: #1e293b;
+}
+
+[data-theme="dark"] [class~="bg-[#E8F2EA]"],
+[data-theme="dark"] [class~="bg-[#E7F4EA]"] {
+  background-color: #163322;
+}
+
+[data-theme="dark"] [class~="bg-[#F4EEDC]"],
+[data-theme="dark"] [class~="bg-[#FFF4D9]"] {
+  background-color: #3b2a08;
+}
+
+[data-theme="dark"] [class~="bg-[#F1E7E7]"] {
+  background-color: #3b2020;
+}
+
+[data-theme="dark"] [class~="bg-[#24364B]"] {
+  background-color: #020617;
+}
+
+[data-theme="dark"] [class~="bg-[#405B78]"] {
+  background-color: #334155;
+}
+
+[data-theme="dark"] [class~="bg-[#E7F4EA]"] {
+  background-color: #163322;
+}
+
+[data-theme="dark"] [class~="bg-[#FFF4D9]"] {
+  background-color: #3b2a08;
+}
+
+[data-theme="dark"] [class~="border-[#D4DDE6]"] {
+  border-color: #334155;
+}
+
+[data-theme="dark"] [class~="border-[#A9B9C9]"] {
+  border-color: #475569;
+}
+
+[data-theme="dark"] * {
+  color: #fff;
+}
+
+[data-theme="dark"] #current-password,
+[data-theme="dark"] #new-password,
+[data-theme="dark"] #confirm-new-password {
+  color: #000 !important;
+  background-color: #fff !important;
+}
+
+[data-theme="dark"] [class~="text-red-500"] {
+  color: #ef4444;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: #dbeafe;
+  color: #172b4d;
 }

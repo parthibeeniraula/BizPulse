@@ -1,0 +1,482 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Platform-level role ─────────────────────────────────────────────────────
+enum PlatformRole {
+  NONE
+  SUPER_ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+// ─── Organisation membership role ────────────────────────────────────────────
+enum MembershipRole {
+  CLIENT
+  ANALYST
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum DatasetStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum ProcessingStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum AnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  NEEDS_REVIEW
+}
+
+enum ReportStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum RecommendationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum NotificationType {
+  DATASET
+  DATA_QUALITY
+  ANOMALY
+  FORECAST
+  RECOMMENDATION
+  SYSTEM
+}
+
+// ─── Invitation role ─────────────────────────────────────────────────────────
+enum InvitationRole {
+  CLIENT
+  ANALYST
+}
+
+// ─── Core user ────────────────────────────────────────────────────────────────
+model User {
+  id              String       @id @default(cuid())
+  name            String
+  email           String       @unique
+  passwordHash    String?
+  passwordVersion Int          @default(0)
+  platformRole    PlatformRole @default(NONE)
+  status          AccountStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  memberships         Membership[]
+  ownedOrganization Organization?   @relation("ClientWorkspaceOwner")
+  datasets            Dataset[]         @relation("DatasetUploader")
+  analyses            Analysis[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  invitationsSent     Invitation[]      @relation("InvitedBy")
+  passwordResetTokens PasswordResetToken[]
+}
+
+// ─── Password reset token ────────────────────────────────────────────────────
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ─── Organization ─────────────────────────────────────────────────────────────
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  ownerUserId String? @unique
+  status    AccountStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner           User?          @relation("ClientWorkspaceOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  memberships     Membership[]
+  datasets        Dataset[]
+  products        Product[]
+  customers       Customer[]
+  sales           Sale[]
+  expenses        Expense[]
+  recommendations Recommendation[]
+  notifications  Notification[]
+  auditLogs       AuditLog[]
+  invitations     Invitation[]
+}
+
+// ─── Membership (user ↔ organization) ────────────────────────────────────────
+model Membership {
+  id             String         @id @default(cuid())
+  userId         String
+  organizationId String
+  role           MembershipRole @default(CLIENT)
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime       @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, role])
+}
+
+// ─── Invitation ───────────────────────────────────────────────────────────────
+model Invitation {
+  id             String         @id @default(cuid())
+  tokenHash      String         @unique
+  email          String
+  role           InvitationRole
+  status         InvitationStatus @default(PENDING)
+  organizationId String
+  invitedById    String
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime       @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([organizationId])
+}
+
+// ─── Dataset ──────────────────────────────────────────────────────────────────
+model Dataset {
+  id               String        @id @default(cuid())
+  organizationId   String
+  uploadedById     String
+  name             String
+  originalFileName String
+  fileType         String
+  fileSize         BigInt
+  storageKey       String
+  rowCount         Int?
+  columnCount      Int?
+  status           DatasetStatus @default(UPLOADED)
+  qualitySummary   Json?
+  uploadedAt       DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedBy       User            @relation("DatasetUploader", fields: [uploadedById], references: [id])
+  columns          DatasetColumn[]
+  processingJobs   ProcessingJob[]
+  analyses         Analysis[]
+  anomalies        Anomaly[]
+  forecasts        Forecast[]
+  recommendations  Recommendation[]
+
+  @@index([organizationId, uploadedAt])
+  @@index([status])
+}
+
+// ─── Dataset columns ─────────────────────────────────────────────────────────
+model DatasetColumn {
+  id           String  @id @default(cuid())
+  datasetId    String
+  name         String
+  dataType     String?
+  nullable     Boolean @default(true)
+  position     Int     @default(0)
+  inferredType String?
+  mappedField  String?
+  missingCount Int     @default(0)
+  uniqueCount  Int?
+  metadata     Json?
+
+  dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@unique([datasetId, name])
+}
+
+// ─── Dataset processing jobs ─────────────────────────────────────────────────
+model ProcessingJob {
+  id          String           @id @default(cuid())
+  datasetId   String
+  jobType     String
+  status      ProcessingStatus @default(PENDING)
+  result      Json?
+  error       String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime         @default(now())
+
+  dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@index([datasetId, status])
+}
+
+// ─── User-created analysis ───────────────────────────────────────────────────
+model Analysis {
+  id           String         @id @default(cuid())
+  datasetId    String
+  userId       String
+  name         String
+  analysisType String
+  status       AnalysisStatus @default(PENDING)
+  completedAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  dataset         Dataset         @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  results         AnalysisResult[]
+  anomalies       Anomaly[]
+  forecasts       Forecast[]
+  recommendations Recommendation[]
+  reports         Report[]
+  auditLogs       AuditLog[]
+
+  @@index([datasetId, createdAt])
+  @@index([userId])
+}
+
+// ─── Product ──────────────────────────────────────────────────────────────────
+model Product {
+  id             String   @id @default(cuid())
+  organizationId String
+  sku            String?
+  name           String
+  category       String?
+  unitPrice      Decimal? @db.Decimal(14, 2)
+  stockQuantity  Decimal? @db.Decimal(14, 3)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  saleItems    SaleItem[]
+
+  @@unique([organizationId, sku])
+  @@index([organizationId, name])
+}
+
+// ─── Customer ────────────────────────────────────────────────────────────────
+model Customer {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  email          String?
+  phone          String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sales        Sale[]
+
+  @@index([organizationId, name])
+}
+
+// ─── Sale ─────────────────────────────────────────────────────────────────────
+model Sale {
+  id             String   @id @default(cuid())
+  organizationId String
+  customerId     String?
+  reference      String?
+  soldAt         DateTime
+  totalAmount    Decimal  @db.Decimal(14, 2)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items        SaleItem[]
+
+  @@index([organizationId, soldAt])
+}
+
+// ─── Sale items ───────────────────────────────────────────────────────────────
+model SaleItem {
+  id          String  @id @default(cuid())
+  saleId      String
+  productId   String?
+  description String?
+  quantity    Decimal @db.Decimal(14, 3)
+  unitPrice   Decimal @db.Decimal(14, 2)
+  lineTotal   Decimal @db.Decimal(14, 2)
+
+  sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+// ─── Expense ──────────────────────────────────────────────────────────────────
+model Expense {
+  id             String   @id @default(cuid())
+  organizationId String
+  description    String
+  category       String?
+  amount         Decimal  @db.Decimal(14, 2)
+  incurredAt     DateTime
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, incurredAt])
+}
+
+// ─── Analysis results ────────────────────────────────────────────────────────
+model AnalysisResult {
+  id         String   @id @default(cuid())
+  analysisId String
+  resultType String   @map("analysisType")
+  resultData Json     @map("result")
+  createdAt  DateTime @default(now())
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, resultType])
+  @@map("AnalyticsResult")
+}
+
+// ─── Anomaly ──────────────────────────────────────────────────────────────────
+model Anomaly {
+  id          String   @id @default(cuid())
+  analysisId  String
+  datasetId   String
+  title       String
+  description String?
+  severity    String
+  score       Float?
+  details     Json?
+  detectedAt  DateTime @default(now())
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  dataset  Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, detectedAt])
+  @@index([datasetId, detectedAt])
+}
+
+// ─── Forecast ─────────────────────────────────────────────────────────────────
+model Forecast {
+  id           String   @id @default(cuid())
+  analysisId   String
+  datasetId    String
+  metric       String
+  forecastDate DateTime
+  value        Float
+  lowerBound   Float?
+  upperBound   Float?
+  modelName    String?
+  createdAt    DateTime @default(now())
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  dataset  Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, metric, forecastDate])
+  @@index([datasetId, metric, forecastDate])
+}
+
+// ─── Recommendation ──────────────────────────────────────────────────────────
+model Recommendation {
+  id              String               @id @default(cuid())
+  analysisId      String
+  organizationId  String
+  datasetId       String?
+  title           String
+  explanation     String
+  suggestedAction String?
+  status          RecommendationStatus @default(PENDING)
+  evidence        Json?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  analysis      Analysis     @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  dataset      Dataset?      @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+
+  @@index([analysisId, status])
+  @@index([organizationId, status])
+}
+
+// ─── Report ───────────────────────────────────────────────────────────────────
+model Report {
+  id         String   @id @default(cuid())
+  analysisId String
+  title      String
+  reportType String
+  status     ReportStatus @default(COMPLETED)
+  content    Json
+  createdAt  DateTime @default(now())
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId, createdAt])
+}
+
+// ─── Notification ─────────────────────────────────────────────────────────────
+model Notification {
+  id             String           @id @default(cuid())
+  userId         String
+  organizationId String?
+  type           NotificationType
+  title          String
+  message        String
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+// ─── Audit log ────────────────────────────────────────────────────────────────
+model AuditLog {
+  id             String    @id @default(cuid())
+  organizationId String?
+  userId         String?
+  analysisId     String?
+  action         String
+  entityType     String?
+  entityId       String?
+  details        Json?
+  createdAt      DateTime  @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  analysis     Analysis?     @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([analysisId, createdAt])
+}
