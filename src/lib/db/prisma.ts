@@ -9,6 +9,10 @@ export const prisma =
   new PrismaClient({
     adapter: new PrismaPg({
       connectionString: process.env.DATABASE_URL,
+      // Keep connections open so each request doesn't have to reconnect
+      idleTimeoutMillis: 4 * 60 * 1000,
+      keepAlive: true,
+      connectionTimeoutMillis: 15000,
     }),
     log:
       process.env.NODE_ENV === "development"

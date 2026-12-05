@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   ArrowRight,
   BarChart3,
   Building2,
-  Clock3,
+  ChevronRight,
   Database,
   FileText,
   Mail,
   Search,
   Settings,
+  SlidersHorizontal,
+  UserRound,
   ShieldCheck,
   Users,
   X,
@@ -71,57 +73,48 @@ interface PlatformDashboardData {
   processingStatuses: { label: string; count: number }[];
 }
 
-export function PlatformDashboard() {
-  const [data, setData] = useState<PlatformDashboardData | null>(null);
-  const [error, setError] = useState(false);
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/platform/dashboard", { cache: "no-store" })
-      .then(async (response) => {
-        const result = await response.json();
-        if (!response.ok || !result.success) {
-          throw new Error("Unable to load platform dashboard");
-        }
-        return result.data as PlatformDashboardData;
-      })
-      .then((result) => {
-        if (active) {
-          setData(result);
-          setError(false);
-        }
-      })
-      .catch(() => {
-        if (active) setError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [retry]);
-
-  if (!data && error) {
-    return <DashboardMessage text="We couldn't load platform data. Please try again." action={() => setRetry((value) => value + 1)} />;
-  }
-  if (!data) return <DashboardMessage text="Loading platform dashboard…" />;
+export function PlatformDashboard({ data }: { data: PlatformDashboardData }) {
+  const icons: Record<string, typeof Users> = {
+    "Total Clients": Building2,
+    "Active Clients": ShieldCheck,
+    "Total Users": Users,
+    "Total Analysts": Users,
+    "Total Datasets": Database,
+    "Total Analyses": BarChart3,
+    "Total Reports": FileText,
+    "Pending Invitations": Mail,
+  };
+  const mainLabels = ["Total Clients", "Total Users", "Total Datasets", "Total Analyses"];
+  const metrics = data.metrics.map((metric) => ({ ...metric, icon: icons[metric.label] ?? Activity }));
+  const mainMetrics = metrics.filter((metric) => mainLabels.includes(metric.label));
+  const otherMetrics = metrics.filter((metric) => !mainLabels.includes(metric.label));
+  const largestStatus = Math.max(1, ...data.processingStatuses.map((status) => status.count));
 
   return (
     <div className="space-y-8">
       <PageHeading title="Platform Dashboard" description="Overview of the BizPulse platform" />
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Platform metrics">
-        {data.metrics.map((metric, index) => (
-          <MetricCard key={metric.label} {...metric} href={metricDestinations[metric.label]} icon={[Building2, Users, ShieldCheck, Database, BarChart3, FileText, Clock3, Activity][index]} />
-        ))}
+      <section className="space-y-4" aria-label="Platform metrics">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {mainMetrics.map((metric) => <MetricCard key={metric.label} {...metric} href={metricDestinations[metric.label]} />)}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {otherMetrics.map(({ label, value, detail, icon: Icon }) => (
+            <Link key={label} href={metricDestinations[label] ?? "/platform/dashboard"} title={detail} className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm hover:shadow-md">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E4ECFA] text-[#2459C9]"><Icon className="h-5 w-5" /></span>
+              <span><span className="block text-xl font-semibold text-[#17233B]">{value}</span><span className="block text-xs text-[#64748B]">{label}</span></span>
+            </Link>
+          ))}
+        </div>
       </section>
 
-      <Panel title="Clients" icon={Building2} action={<Link href="/platform/clients" className="text-sm font-semibold text-[#405B78] hover:text-[#24364B]">View all</Link>}>
+      <Panel title="Clients" icon={Building2} action={<Link href="/platform/clients" className="text-sm font-semibold text-[#2459C9] hover:text-[#17233B]">View all</Link>}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[980px] text-left text-sm">
             <TableHead columns={["Workspace", "Client", "Analysts", "Datasets", "Analyses", "Reports", "Status", "Created", "Action"]} />
-            <tbody className="divide-y divide-[#D4DDE6]">
+            <tbody className="divide-y divide-[#E4EAF5]">
               {data.clientsList.map((client) => (
                 <tr key={client.id}>
-                  <td className="px-4 py-4 font-medium text-[#263445]">{client.name}</td>
+                  <td className="px-4 py-4 font-medium text-[#17233B]">{client.name}</td>
                   <td className="px-4 py-4 text-[#64748B]">{client.client}</td>
                   <td className="px-4 py-4 text-[#64748B]">{Math.max(client.users - 1, 0)}</td>
                   <td className="px-4 py-4 text-[#64748B]">{client.datasets}</td>
@@ -129,7 +122,7 @@ export function PlatformDashboard() {
                   <td className="px-4 py-4 text-[#64748B]">{client.reports}</td>
                   <td className="px-4 py-4"><StatusBadge status={client.status} /></td>
                   <td className="px-4 py-4 text-[#64748B]">{client.createdAt}</td>
-                  <td className="px-4 py-4"><Link href="/platform/clients" className="font-medium text-[#405B78] hover:text-[#24364B]">View</Link></td>
+                  <td className="px-4 py-4"><Link href="/platform/clients" className="font-medium text-[#2459C9] hover:text-[#17233B]">View</Link></td>
                 </tr>
               ))}
               {data.clientsList.length === 0 && <EmptyRow colSpan={9} text="No Client workspaces have been registered yet." />}
@@ -141,11 +134,11 @@ export function PlatformDashboard() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Panel title="Recent Activity" icon={Activity}>
           {data.recentActivity.length > 0 ? (
-            <div className="divide-y divide-[#D4DDE6]">
+            <div className="divide-y divide-[#E4EAF5]">
               {data.recentActivity.map((item) => (
                 <div key={item.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-sm font-medium text-[#263445]">{item.action}</p>
+                    <p className="text-sm font-medium text-[#17233B]">{item.action}</p>
                     <p className="mt-1 text-xs text-[#64748B]">{item.user} · {item.organization} · {item.resource}</p>
                   </div>
                   <time className="shrink-0 text-xs text-[#64748B]">{item.timestamp}</time>
@@ -153,15 +146,20 @@ export function PlatformDashboard() {
               ))}
             </div>
           ) : <EmptyState text="No platform activity has been recorded yet." />}
-          <Link href="/platform/activity" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#405B78] hover:text-[#24364B]">Open activity log <ArrowRight className="h-4 w-4" /></Link>
+          <Link href="/platform/activity" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#2459C9] hover:text-[#17233B]">Open activity log <ArrowRight className="h-4 w-4" /></Link>
         </Panel>
 
         <Panel title="Analysis Status" icon={BarChart3}>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {data.processingStatuses.map((status) => (
-              <div key={status.label} className="flex items-center justify-between rounded-lg border border-[#D4DDE6] bg-white px-4 py-3">
-                <span className="text-sm text-[#263445]">{status.label}</span>
-                <span className="text-sm font-semibold text-[#405B78]">{status.count}</span>
+              <div key={status.label}>
+                <div className="mb-1.5 flex justify-between text-sm">
+                  <span className="text-[#17233B]">{status.label}</span>
+                  <span className="font-semibold text-[#2459C9]">{status.count}</span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-[#E4ECFA]">
+                  <div className="h-full rounded-full bg-[#2459C9]" style={{ width: `${(status.count / largestStatus) * 100}%` }} />
+                </div>
               </div>
             ))}
           </div>
@@ -169,19 +167,19 @@ export function PlatformDashboard() {
         </Panel>
       </div>
 
-      <Panel title="Recent Reports" icon={FileText} action={<Link href="/platform/reports" className="text-sm font-semibold text-[#405B78] hover:text-[#24364B]">View all</Link>}>
+      <Panel title="Recent Reports" icon={FileText} action={<Link href="/platform/reports" className="text-sm font-semibold text-[#2459C9] hover:text-[#17233B]">View all</Link>}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <TableHead columns={["Report", "Organization", "Generated By", "Status", "Created", "Action"]} />
-            <tbody className="divide-y divide-[#D4DDE6]">
+            <tbody className="divide-y divide-[#E4EAF5]">
               {data.recentReports.map((report) => (
                 <tr key={report.id}>
-                  <td className="px-4 py-4 font-medium text-[#263445]">{report.name}</td>
+                  <td className="px-4 py-4 font-medium text-[#17233B]">{report.name}</td>
                   <td className="px-4 py-4 text-[#64748B]">{report.organization}</td>
                   <td className="px-4 py-4 text-[#64748B]">{report.generatedBy}</td>
                   <td className="px-4 py-4"><StatusBadge status={report.status} /></td>
                   <td className="px-4 py-4 text-[#64748B]">{report.createdAt}</td>
-                  <td className="px-4 py-4"><Link href="/platform/reports" className="font-medium text-[#405B78] hover:text-[#24364B]">View</Link></td>
+                  <td className="px-4 py-4"><Link href="/platform/reports" className="font-medium text-[#2459C9] hover:text-[#17233B]">View</Link></td>
                 </tr>
               ))}
               {data.recentReports.length === 0 && <EmptyRow colSpan={6} text="No reports have been generated yet." />}
@@ -355,8 +353,27 @@ export function PlatformActivity({ rows, audit = false }: { rows: TableRow[]; au
   />;
 }
 
+export function PlatformProfile() {
+  const { userName, email } = usePlatformWorkspace();
+  return (
+    <div className="space-y-8">
+      <PageHeading title="Profile" description="Your Super Admin name, email and role." />
+      <div className="max-w-2xl [&_section]:rounded-3xl [&_section]:bg-white [&_section]:p-7 [&_section]:shadow-sm">
+        <ProfileEditor name={userName} email={email} role="SUPER_ADMIN" />
+      </div>
+    </div>
+  );
+}
+
+const SETTINGS_SECTIONS = [
+  { id: "account", title: "Manage account", text: "Your account details and profile", icon: UserRound },
+  { id: "security", title: "Security", text: "Change your password", icon: ShieldCheck },
+  { id: "preferences", title: "Preferences", text: "Appearance, language and timezone", icon: SlidersHorizontal },
+] as const;
+
 export function PlatformSettings() {
   const { userName, email } = usePlatformWorkspace();
+  const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("account");
   const setPlatformAppearance = usePlatformAppearance();
   const preferenceKey = `bizpulse:platform-preferences:${email.toLowerCase()}`;
   const savedPreferences = useSyncExternalStore(
@@ -415,19 +432,45 @@ export function PlatformSettings() {
 
   return (
     <div className="space-y-8">
-      <PageHeading title="Settings" description="Manage your Super Admin profile and preferences." />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ProfileEditor name={userName} email={email} role="SUPER_ADMIN" />
-        <Panel title="Security" icon={ShieldCheck}>
-          <p className="mb-5 text-sm text-[#64748B]">Use your existing account password to protect the platform workspace.</p>
-          <ChangePasswordForm />
-        </Panel>
-        <Panel title="Preferences" icon={Settings}>
-          <PreferenceSelect label="Appearance" value={preferences.appearance} options={["Light", "Dark"]} onChange={updateAppearance} />
-          <PreferenceSelect label="Language" value={preferences.language} options={["English", "Nepali"]} onChange={(language) => updatePreference("language", language)} />
-          <PreferenceSelect label="Timezone" value={preferences.timezone} options={["UTC", "Asia/Kathmandu", "America/New_York"]} onChange={(timezone) => updatePreference("timezone", timezone)} />
-          <p role={(preferencesMessage || storedPreferenceState.error).includes("could not") ? "alert" : "status"} className="mt-4 text-xs text-[#64748B]">{preferencesMessage || storedPreferenceState.error || "Preferences are stored in this browser for this platform account."}</p>
-        </Panel>
+      <PageHeading title="Settings" description="Manage your account, security and preferences." />
+      <div className="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
+        <nav aria-label="Settings sections" className="space-y-2 rounded-3xl bg-white p-3 shadow-sm">
+          {SETTINGS_SECTIONS.map(({ id, title, text, icon: Icon }) => (
+            <button key={id} type="button" aria-current={section === id ? "true" : undefined} onClick={() => setSection(id)} className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left ${section === id ? "bg-[#E4ECFA]" : "hover:bg-[#F1F5FC]"}`}>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2459C9] text-white"><Icon className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[#17233B]">{title}</span><span className="block text-xs text-[#64748B]">{text}</span></span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#64748B]" />
+            </button>
+          ))}
+        </nav>
+        <div className="max-w-2xl">
+          {section === "account" && (
+            <Panel title="Manage account" icon={UserRound}>
+              <p className="text-sm text-[#64748B]">Signed in as</p>
+              <p className="mt-1 font-semibold text-[#17233B]">{userName}</p>
+              <p className="break-all text-sm text-[#64748B]">{email}</p>
+              <Link href="/platform/profile" className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#2459C9] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1B479F]">Open profile <ArrowRight className="h-4 w-4" /></Link>
+            </Panel>
+          )}
+          {section === "security" && (
+            <Panel title="Change password" icon={ShieldCheck}>
+              <p className="mb-5 text-sm text-[#64748B]">You will be asked to log in again after changing it.</p>
+              <ChangePasswordForm />
+            </Panel>
+          )}
+          {section === "preferences" && (
+            <Panel title="Preferences" icon={Settings}>
+              <PreferenceSelect label="Appearance" value={preferences.appearance} options={["Light", "Dark"]} onChange={updateAppearance} />
+              {["Language", "Timezone"].map((label) => (
+                <div key={label} className="mt-4 flex items-center justify-between rounded-xl bg-[#F1F5FC] px-4 py-3 text-sm">
+                  <span className="font-medium text-[#17233B]">{label}</span>
+                  <span className="text-xs text-[#64748B]">Coming soon</span>
+                </div>
+              ))}
+              <p role={(preferencesMessage || storedPreferenceState.error).includes("could not") ? "alert" : "status"} className="mt-4 text-xs text-[#64748B]">{preferencesMessage || storedPreferenceState.error || "Preferences are stored in this browser for this platform account."}</p>
+            </Panel>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -611,18 +654,18 @@ function TableContent({
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Search {columns[0]?.label ?? "records"}</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${columns[0]?.label.toLowerCase() ?? "records"}`} className="h-11 w-full rounded-lg border border-[#D4DDE6] bg-white pl-9 pr-3 text-sm outline-none focus:border-[#647D98]" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${columns[0]?.label.toLowerCase() ?? "records"}`} className="h-11 w-full rounded-xl border border-[#E4EAF5] bg-white pl-9 pr-3 text-sm outline-none focus:border-[#2459C9]" />
         </label>
         {dateFilter && (
           <label>
             <span className="sr-only">Filter by date</span>
-            <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-11 w-full rounded-lg border border-[#D4DDE6] bg-white px-3 text-sm text-[#405B78] outline-none focus:border-[#647D98]" />
+            <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-11 w-full rounded-xl border border-[#E4EAF5] bg-white px-3 text-sm text-[#2459C9] outline-none focus:border-[#2459C9]" />
           </label>
         )}
         {filters.map((filter) => (
           <label key={filter.key}>
             <span className="sr-only">{filter.label}</span>
-            <select value={selectedFilters[filter.key] ?? "All"} onChange={(event) => setSelectedFilters((current) => ({ ...current, [filter.key]: event.target.value }))} className="h-11 w-full min-w-40 rounded-lg border border-[#D4DDE6] bg-white px-3 text-sm text-[#405B78] outline-none focus:border-[#647D98]">
+            <select value={selectedFilters[filter.key] ?? "All"} onChange={(event) => setSelectedFilters((current) => ({ ...current, [filter.key]: event.target.value }))} className="h-11 w-full min-w-40 rounded-xl border border-[#E4EAF5] bg-white px-3 text-sm text-[#2459C9] outline-none focus:border-[#2459C9]">
               {filter.options.map((option) => <option key={option}>{option}</option>)}
             </select>
           </label>
@@ -632,14 +675,14 @@ function TableContent({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[800px] text-left text-sm">
           <TableHead columns={columns.map((column) => column.label)} />
-          <tbody className="divide-y divide-[#D4DDE6]">
+          <tbody className="divide-y divide-[#E4EAF5]">
             {filteredRows.map((row) => (
               <tr key={row.id ?? Object.values(row).join("-")}>
                 {columns.map((column) => (
-                  <td key={column.key} className={`px-4 py-4 ${column.key === "name" || column.key === "email" ? "font-medium text-[#263445]" : "text-[#64748B]"}`}>
+                  <td key={column.key} className={`px-4 py-4 ${column.key === "name" || column.key === "email" ? "font-medium text-[#17233B]" : "text-[#64748B]"}`}>
                     {column.key === "status" ? <StatusBadge status={row[column.key] ?? "Not tracked"} /> :
                       column.key === "role" ? <RoleBadge role={row[column.key] ?? "Unknown"} /> :
-                        column.key === "action" ? <button type="button" className="font-medium text-[#405B78] hover:text-[#24364B]" onClick={() => void openRecord(row)}>{row[column.key] ?? "View"}</button> :
+                        column.key === "action" ? <button type="button" className="font-medium text-[#2459C9] hover:text-[#17233B]" onClick={() => void openRecord(row)}>{row[column.key] ?? "View"}</button> :
                           row[column.key] || "—"}
                   </td>
                 ))}
@@ -652,32 +695,32 @@ function TableContent({
       <p className="mt-3 text-xs text-[#64748B]">{filteredRows.length} of {rows.length} records</p>
       {selectedRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172B4D]/40 p-4">
-          <section role="dialog" aria-modal="true" aria-labelledby="platform-record-title" className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-xl border border-[#D4DDE6] bg-white shadow-xl">
-            <header className="flex items-center justify-between border-b border-[#D4DDE6] px-5 py-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="platform-record-title" className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-3xl border border-[#E4EAF5] bg-white shadow-xl">
+            <header className="flex items-center justify-between border-b border-[#E4EAF5] px-5 py-4">
               <div>
-                <h2 id="platform-record-title" className="font-semibold text-[#24364B]">{selectedRecord.name || selectedRecord.email || "Record details"}</h2>
+                <h2 id="platform-record-title" className="font-semibold text-[#17233B]">{selectedRecord.name || selectedRecord.email || "Record details"}</h2>
                 <p className="text-xs text-[#64748B]">{selectedRecord.email ?? selectedRecord.id}</p>
               </div>
-              <button type="button" onClick={() => setSelectedRecord(null)} className="rounded-lg px-3 py-1.5 text-sm text-[#405B78] hover:bg-[#EDF1F5]">Close</button>
+              <button type="button" onClick={() => setSelectedRecord(null)} className="rounded-xl px-3 py-1.5 text-sm text-[#2459C9] hover:bg-[#F1F5FC]">Close</button>
             </header>
             <div className="max-h-[calc(85vh-4.5rem)] space-y-4 overflow-y-auto p-5">
               {detailsLoading && <p role="status" className="text-sm text-[#64748B]">Loading record details…</p>}
               {detailsError && <p role="alert" className="text-sm text-red-700">{detailsError}</p>}
               {recordDetails !== null && (
-                <pre className="overflow-x-auto rounded-lg bg-[#EDF1F5] p-4 text-xs leading-5 text-[#263445]">{JSON.stringify(recordDetails, null, 2)}</pre>
+                <pre className="overflow-x-auto rounded-xl bg-[#F1F5FC] p-4 text-xs leading-5 text-[#17233B]">{JSON.stringify(recordDetails, null, 2)}</pre>
               )}
               {recordDetails !== null && pathname === "/platform/datasets" && (
-                <a href={`/api/v1/platform/datasets/${encodeURIComponent(selectedRecord.id)}/download`} className="inline-flex rounded-lg bg-[#405B78] px-4 py-2 text-sm font-medium text-white">Download original file</a>
+                <a href={`/api/v1/platform/datasets/${encodeURIComponent(selectedRecord.id)}/download`} className="inline-flex rounded-xl bg-[#2459C9] px-4 py-2 text-sm font-medium text-white">Download original file</a>
               )}
               {recordDetails !== null && (pathname === "/platform/reports" || pathname === "/platform/analyses") && (
-                <button type="button" onClick={downloadDetails} className="rounded-lg border border-[#A9B9C9] px-4 py-2 text-sm font-medium text-[#405B78]">Download details</button>
+                <button type="button" onClick={downloadDetails} className="rounded-xl border border-[#C9D6EE] px-4 py-2 text-sm font-medium text-[#2459C9]">Download details</button>
               )}
               {recordDetails !== null && (pathname === "/platform/clients" || pathname === "/platform/users") && selectedRecord.status && (
                 <button
                   type="button"
                   disabled={actionPending}
                   onClick={() => void updateAccountStatus()}
-                  className="rounded-lg bg-[#405B78] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  className="rounded-xl bg-[#2459C9] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                 >
                   {actionPending ? "Saving…" : selectedRecord.status === "ACTIVE" ? "Suspend account" : "Activate account"}
                 </button>
@@ -703,9 +746,9 @@ function platformDetailsEndpoint(pathname: string | null): string | null {
 
 function PageHeading({ title, description }: { title: string; description: string }) {
   return (
-    <div className="border-b border-[#D4DDE6] pb-7">
-      <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#647D98]">Platform Administration</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#24364B] sm:text-4xl">{title}</h1>
+    <div>
+      <p className="text-sm font-medium text-[#2459C9]">Platform Administration</p>
+      <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#17233B]">{title}</h1>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-[#64748B]">{description}</p>
     </div>
   );
@@ -713,9 +756,9 @@ function PageHeading({ title, description }: { title: string; description: strin
 
 function Panel({ title, icon: Icon, action, children }: { title: string; icon: typeof Users; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#D4DDE6] bg-[#F7F9FC] p-5 shadow-sm sm:p-6">
+    <section className="rounded-3xl border border-[#E4EAF5] bg-white p-5 shadow-sm sm:p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2"><Icon className="h-5 w-5 text-[#405B78]" /><h2 className="font-semibold text-[#24364B]">{title}</h2></div>
+        <div className="flex items-center gap-2"><Icon className="h-5 w-5 text-[#2459C9]" /><h2 className="font-semibold text-[#17233B]">{title}</h2></div>
         {action}
       </div>
       {children}
@@ -724,26 +767,17 @@ function Panel({ title, icon: Icon, action, children }: { title: string; icon: t
 }
 
 function MetricCard({ label, value, detail, href, icon: Icon }: { label: string; value: string; detail: string; href?: string; icon: typeof Users }) {
-  const content = <><div className="flex items-center justify-between gap-3"><span className="text-sm text-[#64748B]">{label}</span><Icon className="h-5 w-5 shrink-0 text-[#405B78]" /></div><p className="mt-4 text-2xl font-semibold text-[#24364B]">{value}</p><p className="mt-1 text-xs leading-5 text-[#64748B]">{detail}</p></>;
-  const className = "block rounded-xl border border-[#D4DDE6] bg-[#F7F9FC] p-5 shadow-sm transition-colors hover:border-[#647D98] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#405B78]";
+  const content = <><div className="flex items-center justify-between gap-3"><span className="text-sm font-medium text-[#64748B]">{label}</span><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#2E66D8] to-[#1F4AA3] text-white [&_svg]:text-white"><Icon className="h-5 w-5" /></span></div><p className="mt-3 text-3xl font-semibold text-[#17233B]">{value}</p><p className="mt-1 text-xs leading-5 text-[#64748B]">{detail}</p></>;
+  const className = "block rounded-3xl bg-white p-5 shadow-lg shadow-[#2459C9]/10 transition-shadow hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2459C9]";
   return href ? <Link href={href} aria-label={`View ${label.toLowerCase()}`} className={className}>{content}</Link> : <div className={className}>{content}</div>;
 }
 
 function TableHead({ columns }: { columns: string[] }) {
-  return <thead className="bg-[#EDF1F5] text-xs text-[#64748B]"><tr>{columns.map((column) => <th key={column} className="px-4 py-3 font-medium">{column}</th>)}</tr></thead>;
+  return <thead className="bg-[#F1F5FC] text-xs text-[#64748B]"><tr>{columns.map((column) => <th key={column} className="px-4 py-3 font-medium">{column}</th>)}</tr></thead>;
 }
 
 function EmptyState({ text }: { text: string }) {
-  return <div className="rounded-lg border border-dashed border-[#A9B9C9] bg-white px-4 py-8 text-center text-sm text-[#64748B]">{text}</div>;
-}
-
-function DashboardMessage({ text, action }: { text: string; action?: () => void }) {
-  return (
-    <div role="status" className="rounded-xl border border-[#D4DDE6] bg-[#F7F9FC] p-8 text-center text-sm text-[#64748B]">
-      <p>{text}</p>
-      {action && <button type="button" onClick={action} className="mt-4 rounded-lg bg-[#405B78] px-4 py-2 text-sm font-medium text-white">Retry</button>}
-    </div>
-  );
+  return <div className="rounded-xl border border-dashed border-[#C9D6EE] bg-white px-4 py-8 text-center text-sm text-[#64748B]">{text}</div>;
 }
 
 function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
@@ -753,34 +787,35 @@ function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
 function StatusBadge({ status }: { status: string }) {
   const normalized = status.toLowerCase();
   const styles: Record<string, string> = {
-    completed: "bg-[#E8F2EA] text-[#356B43]",
-    accepted: "bg-[#E8F2EA] text-[#356B43]",
-    ready: "bg-[#E8F2EA] text-[#356B43]",
-    pending: "bg-[#F4EEDC] text-[#816A2E]",
-    uploaded: "bg-[#EDF1F5] text-[#64748B]",
-    processing: "bg-[#DCE3EB] text-[#405B78]",
-    running: "bg-[#DCE3EB] text-[#405B78]",
-    expired: "bg-[#F1E7E7] text-[#874B4B]",
-    failed: "bg-[#F1E7E7] text-[#874B4B]",
-    "not tracked": "bg-[#EDF1F5] text-[#64748B]",
-    recorded: "bg-[#DCE3EB] text-[#405B78]",
+    active: "bg-[#E7F4EA] text-[#256B3A]",
+    completed: "bg-[#E7F4EA] text-[#256B3A]",
+    accepted: "bg-[#E7F4EA] text-[#256B3A]",
+    ready: "bg-[#E7F4EA] text-[#256B3A]",
+    pending: "bg-[#FFF4D9] text-[#8A5A00]",
+    uploaded: "bg-[#E4ECFA] text-[#1F4AA3]",
+    processing: "bg-[#E4ECFA] text-[#1F4AA3]",
+    running: "bg-[#E4ECFA] text-[#1F4AA3]",
+    recorded: "bg-[#E4ECFA] text-[#1F4AA3]",
+    suspended: "bg-[#F1E7E7] text-[#9B3535]",
+    expired: "bg-[#F1E7E7] text-[#9B3535]",
+    failed: "bg-[#F1E7E7] text-[#9B3535]",
   };
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${styles[normalized] ?? "bg-[#EDF1F5] text-[#64748B]"}`}>{status}</span>;
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${styles[normalized] ?? "bg-[#F1F5FC] text-[#64748B]"}`}>{status}</span>;
 }
 
 function RoleBadge({ role }: { role: string }) {
-  const style = role === "SUPER_ADMIN" ? "bg-[#24364B] text-white" : role === "ANALYST" ? "bg-[#DCE3EB] text-[#405B78]" : "bg-[#EDF1F5] text-[#64748B]";
+  const style = role === "SUPER_ADMIN" ? "bg-[#17233B] text-white" : role === "ANALYST" ? "bg-[#E4ECFA] text-[#2459C9]" : "bg-[#F1F5FC] text-[#64748B]";
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide ${style}`}>{role}</span>;
 }
 
 function PreferenceSelect<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: T[]; onChange: (value: T) => void }) {
-  return <label className="mt-4 block text-sm font-medium text-[#263445] first:mt-0">{label}<select value={value} onChange={(event) => {
+  return <label className="mt-4 block text-sm font-medium text-[#17233B] first:mt-0">{label}<select value={value} onChange={(event) => {
     const selected = options.find((option) => option === event.target.value);
     if (selected !== undefined) onChange(selected);
-  }} className="mt-2 h-11 w-full rounded-lg border border-[#D4DDE6] bg-white px-3 text-sm font-normal text-[#405B78]">{options.map((option) => <option key={option}>{option}</option>)}</select></label>;
+  }} className="mt-2 h-11 w-full rounded-xl border border-[#E4EAF5] bg-white px-3 text-sm font-normal text-[#2459C9]">{options.map((option) => <option key={option}>{option}</option>)}</select></label>;
 }
 
 function InlineNotice({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
-  return <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-[#D4DDE6] bg-[#EDF1F5] px-4 py-3 text-sm text-[#405B78]"><span>{children}</span><button type="button" onClick={onClose} className="rounded p-1 hover:bg-[#DCE3EB]" aria-label="Dismiss message"><X className="h-4 w-4" /></button></div>;
+  return <div role="status" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#E4EAF5] bg-[#F1F5FC] px-4 py-3 text-sm text-[#2459C9]"><span>{children}</span><button type="button" onClick={onClose} className="rounded p-1 hover:bg-[#E4ECFA]" aria-label="Dismiss message"><X className="h-4 w-4" /></button></div>;
 }
 

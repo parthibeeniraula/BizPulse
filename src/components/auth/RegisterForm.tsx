@@ -74,7 +74,6 @@ export function RegisterForm() {
           id="reg-name"
           type="text"
           autoComplete="name"
-          placeholder="Jane Smith"
           error={!!errors.fullName}
           {...register("fullName")}
         />
@@ -89,7 +88,6 @@ export function RegisterForm() {
         <Input
           id="reg-org"
           type="text"
-          placeholder="Acme Corp"
           error={!!errors.organizationName}
           {...register("organizationName")}
         />
@@ -105,7 +103,6 @@ export function RegisterForm() {
           id="reg-email"
           type="email"
           autoComplete="email"
-          placeholder="jane@acmecorp.com"
           error={!!errors.email}
           {...register("email")}
         />
@@ -122,7 +119,6 @@ export function RegisterForm() {
             id="reg-password"
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
-            placeholder="At least 8 characters"
             error={!!errors.password}
             className="pr-10"
             {...register("password")}
@@ -149,7 +145,6 @@ export function RegisterForm() {
             id="reg-confirm"
             type={showConfirm ? "text" : "password"}
             autoComplete="new-password"
-            placeholder="Repeat your password"
             error={!!errors.confirmPassword}
             className="pr-10"
             {...register("confirmPassword")}

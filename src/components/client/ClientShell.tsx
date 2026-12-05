@@ -112,7 +112,35 @@ function ModalFrame({ children, onClose }: { children: React.ReactNode; onClose:
 }
 
 function UploadModal({ onClose }: { onClose: () => void }) {
-  return <ModalFrame onClose={onClose}><div className="text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#DCE3EB] text-[#405B78]"><UploadCloud className="h-6 w-6" /></div><h2 className="mt-4 text-xl font-semibold text-[#24364B]">Upload Your Business Data</h2><p className="mt-2 text-sm text-[#64748B]">Add a CSV, XLSX or JSON file to begin building your business context.</p><div className="mt-6 rounded-xl border-2 border-dashed border-[#A9B9C9] bg-[#EDF1F5] p-8"><UploadCloud className="mx-auto h-8 w-8 text-[#647D98]" /><p className="mt-3 text-sm font-medium text-[#263445]">Drop your file here</p><p className="mt-1 text-xs text-[#64748B]">or choose a file from your device</p><button type="button" className="mt-5 rounded-lg bg-[#405B78] px-4 py-2 text-sm font-medium text-white" onClick={() => alert("Dataset upload functionality will be available in a future update.")}>Browse files</button></div><p className="mt-4 text-xs text-[#64748B]">Dataset upload functionality will be available in a future update.</p></div></ModalFrame>;
+  const router = useRouter();
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function upload(file: File) {
+    setSaving(true);
+    setMessage("");
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      const response = await fetch("/api/v1/client/datasets", { method: "POST", body });
+      if (!response.ok) return setMessage("Upload failed. Use a CSV or XLSX file under 5 MB.");
+      onClose();
+      router.refresh();
+    } catch {
+      setMessage("Could not reach the server.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalFrame onClose={onClose}>
+      <h2 className="text-xl font-semibold text-[#24364B]">Upload Your Business Data</h2>
+      <input type="file" accept=".csv,.xlsx" disabled={saving} className="mt-6 block w-full text-sm"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+      <p role="status" className="mt-4 text-sm text-[#64748B]">{saving ? "Uploading…" : message}</p>
+    </ModalFrame>
+  );
 }
 
 function AnalysisModal({ datasets, onClose }: { datasets: { id: string; name: string }[]; onClose: () => void }) {

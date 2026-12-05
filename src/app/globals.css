@@ -90,6 +90,20 @@ html[data-theme="dark"] body {
   border-color: #475569;
 }
 
+[data-theme="dark"] [class~="bg-[#F1F5FC]"] {
+  background-color: #0b1220;
+}
+
+[data-theme="dark"] [class~="bg-[#E4ECFA]"],
+[data-theme="dark"] [class~="hover:bg-[#F1F5FC]"]:hover {
+  background-color: #1e293b;
+}
+
+[data-theme="dark"] [class~="border-[#E4EAF5]"],
+[data-theme="dark"] [class~="divide-[#E4EAF5]"] > * {
+  border-color: #334155;
+}
+
 [data-theme="dark"] * {
   color: #fff;
 }

@@ -149,10 +149,12 @@ export async function registerClient(input: RegisterInput): Promise<AuthResult> 
  * Issues a JWT cookie on success.
  */
 export async function loginUser(input: LoginInput): Promise<AuthResult> {
+  console.time("find user");
   const user = await prisma.user.findUnique({
     where: { email: input.email },
     include: { memberships: { include: { organization: true } } },
   });
+  console.timeEnd("find user");
 
   // Generic error — don't reveal whether email exists
   const INVALID = new AuthServiceError(
@@ -163,7 +165,9 @@ export async function loginUser(input: LoginInput): Promise<AuthResult> {
 
   if (!user || !user.passwordHash) throw INVALID;
 
+  console.time("check password");
   const passwordOk = await verifyPassword(input.password, user.passwordHash);
+  console.timeEnd("check password");
   if (!passwordOk) throw INVALID;
 
   // ── SUPER_ADMIN: no membership needed ─────────────────────────────────────

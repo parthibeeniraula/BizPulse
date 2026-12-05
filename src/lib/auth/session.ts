@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
 import { verifyJwt } from "@/lib/auth/jwt";
 import { getSessionToken } from "@/lib/cookies";
@@ -30,8 +31,10 @@ export interface ActiveContext {
  * Retrieve the currently authenticated user from the session cookie.
  * Returns null if unauthenticated or if the token is invalid/expired.
  * Always fetches from the database to get fresh roles.
+ * cache() reuses the result within one page render, so layout and page
+ * do not query the same user twice.
  */
-export async function getCurrentUser(): Promise<AuthUser | null> {
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const token = await getSessionToken();
   if (!token) return null;
 
@@ -58,7 +61,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   }
 
   return user as AuthUser | null;
-}
+});
 
 /**
  * Retrieve the authenticated user and throw a structured error if missing.

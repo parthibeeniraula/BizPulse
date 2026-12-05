@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { loginSchema, type LoginInput } from "@/lib/validation/schemas";
@@ -11,9 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
+import { TransitionScreen } from "@/components/shared/TransitionScreen";
 
 export function LoginForm() {
-  const router = useRouter();
+  const [redirecting, setRedirecting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -43,8 +43,8 @@ export function LoginForm() {
       }
 
       // Server already set the cookie; redirect based on server-determined destination
-      router.push(json.data.redirectTo);
-      router.refresh();
+      setRedirecting(true);
+      window.location.assign(json.data.redirectTo);
     } catch {
       setServerError("An unexpected error occurred. Please try again.");
     }
@@ -56,6 +56,8 @@ export function LoginForm() {
       noValidate
       className="flex flex-col gap-5"
     >
+      {redirecting && <TransitionScreen message="Signing you in…" />}
+
       {serverError && (
         <Alert variant="error">{serverError}</Alert>
       )}
@@ -115,7 +117,7 @@ export function LoginForm() {
       <Button
         type="submit"
         size="lg"
-        isLoading={isSubmitting}
+        isLoading={isSubmitting || redirecting}
         className="w-full"
         id="login-submit"
       >

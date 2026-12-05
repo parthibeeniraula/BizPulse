@@ -4,56 +4,13 @@ import { ApiRequestError } from "@/lib/api/responses";
 import type { Prisma } from "@/generated/prisma";
 
 export async function getPlatformDashboardSummary() {
-  const now = new Date();
-  const [
-    clients,
-    activeClients,
-    users,
-    activeUsers,
-    datasets,
-    analyses,
-    completed,
-    processing,
-    failed,
-    reports,
-    invitations,
-    dashboard,
-  ] = await Promise.all([
-    prisma.user.count({ where: { ownedOrganization: { isNot: null } } }),
-    prisma.user.count({
-      where: {
-        status: "ACTIVE",
-        ownedOrganization: { is: { status: "ACTIVE" } },
-      },
-    }),
-    prisma.user.count(),
-    prisma.user.count({ where: { status: "ACTIVE" } }),
-    prisma.dataset.count(),
-    prisma.analysis.count(),
-    prisma.analysis.count({ where: { status: "COMPLETED" } }),
-    prisma.analysis.count({ where: { status: "PROCESSING" } }),
-    prisma.analysis.count({ where: { status: "FAILED" } }),
-    prisma.report.count(),
-    prisma.invitation.count({
-      where: { status: "PENDING", expiresAt: { gt: now } },
-    }),
-    getPlatformDashboardData(),
-  ]);
-
+  const data = await getPlatformDashboardData();
   return {
-    clients: { total: clients, active: activeClients },
-    users: { total: users, active: activeUsers },
-    datasets: { total: datasets },
-    analyses: { total: analyses, completed, processing, failed },
-    reports: { total: reports },
-    invitations: { pending: invitations },
-    metrics: dashboard.metrics,
-    clientsList: dashboard.clients,
-    recentDatasets: dashboard.recentDatasets,
-    recentAnalyses: dashboard.recentAnalyses,
-    recentReports: dashboard.recentReports,
-    recentActivity: dashboard.recentActivity,
-    processingStatuses: dashboard.processingStatuses,
+    metrics: data.metrics,
+    clientsList: data.clients,
+    recentReports: data.recentReports,
+    recentActivity: data.recentActivity,
+    processingStatuses: data.processingStatuses,
   };
 }
 
@@ -135,13 +92,10 @@ export async function getPlatformDashboardData() {
     totalClients,
     activeClients,
     totalDatasets,
-    totalAnalyses,
     totalReports,
     pendingInvitations,
     analysts,
     organizationOverview,
-    recentDatasets,
-    recentAnalyses,
     recentReports,
     recentActivity,
     analysisStatuses,
@@ -157,44 +111,12 @@ export async function getPlatformDashboardData() {
       },
     }),
     prisma.dataset.count(),
-    prisma.analysis.count(),
     prisma.report.count(),
     prisma.invitation.count({ where: { status: "PENDING", expiresAt: { gt: now } } }),
     prisma.user.count({
       where: { memberships: { some: { role: "ANALYST", status: "ACTIVE" } } },
     }),
     prisma.organization.findMany({ orderBy: { createdAt: "desc" }, take: 6, select: organizationSelection }),
-    prisma.dataset.findMany({
-      orderBy: { uploadedAt: "desc" },
-      take: 5,
-      select: {
-        id: true,
-        name: true,
-        status: true,
-        uploadedAt: true,
-        organization: { select: { name: true } },
-        uploadedBy: { select: { name: true } },
-      },
-    }),
-    prisma.analysis.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 5,
-      select: {
-        id: true,
-        name: true,
-        analysisType: true,
-        status: true,
-        createdAt: true,
-        completedAt: true,
-        user: { select: { name: true } },
-        dataset: {
-          select: {
-            name: true,
-            organization: { select: { name: true } },
-          },
-        },
-      },
-    }),
     prisma.report.findMany({
       orderBy: { createdAt: "desc" },
       take: 5,
@@ -220,6 +142,7 @@ export async function getPlatformDashboardData() {
   ]);
 
   const statusCounts = Object.fromEntries(analysisStatuses.map((item) => [item.status, item._count._all]));
+  const totalAnalyses = analysisStatuses.reduce((total, item) => total + item._count._all, 0);
   const organizationList = organizationOverview.map((organization) => ({
     id: organization.id,
     name: organization.name,
@@ -248,24 +171,6 @@ export async function getPlatformDashboardData() {
       { label: "Pending Invitations", value: String(pendingInvitations), detail: "Not accepted and not expired" },
     ],
     clients: organizationList,
-    recentDatasets: recentDatasets.map((dataset) => ({
-      id: dataset.id,
-      name: dataset.name,
-      organization: dataset.organization.name,
-      uploadedBy: dataset.uploadedBy.name,
-      status: dataset.status,
-      createdAt: dataset.uploadedAt,
-    })),
-    recentAnalyses: recentAnalyses.map((analysis) => ({
-      id: analysis.id,
-      name: analysis.name,
-      analysisType: analysis.analysisType,
-      organization: analysis.dataset.organization.name,
-      dataset: analysis.dataset.name,
-      createdBy: analysis.user.name,
-      status: analysis.status,
-      createdAt: analysis.createdAt,
-    })),
     recentReports: recentReports.map((report) => ({
       id: report.id,
       name: report.title,
